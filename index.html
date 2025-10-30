@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trust Fundit Prototype</title>
+    <!-- 1. Tailwind CSS (via CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Google Font 'Inter' -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- 3. Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- 4. Tailwind Configuration -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        inter: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'slide-up': 'slideUp 0.3s ease-out forwards',
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                        'pulse-dot': 'pulseDot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        slideUp: {
+                            'from': { transform: 'translateY(20px)', opacity: '0' },
+                            'to': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            'from': { opacity: '0' },
+                            'to': { opacity: '1' },
+                        },
+                        pulseDot: {
+                            '0%, 100%': { opacity: '0.5' },
+                            '50%': { opacity: '1', transform: 'scale(1.2)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- 5. Custom Styles -->
+    <style>
+        body {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .logo-gradient {
+            background: linear-gradient(to right, #22d3ee, #06b6d4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .text-gradient {
+            background: linear-gradient(to right, #a5f3fc, #67e8f9, #22d3ee);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-left-color: #22d3ee; /* cyan-500 */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        .spinner-sm {
+            border-width: 2px;
+            width: 16px;
+            height: 16px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* --- Styles for the Transaction Stepper --- */
+        .stepper-item {
+            display: flex;
+            position: relative;
+            padding-bottom: 2rem;
+        }
+        .stepper-item:last-child {
+            padding-bottom: 0;
+        }
+        .stepper-line {
+            position: absolute;
+            left: 1.25rem;
+            top: 1.25rem;
+            width: 2px;
+            height: 100%;
+            background-color: #334155; /* slate-700 */
+        }
+        .stepper-item:last-child .stepper-line {
+            display: none;
+        }
+        .stepper-icon {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 9999px;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white font-inter">
+    
+    <!-- Main App Container -->
+    <div id="app">
+        <!-- App will be rendered here -->
+        <div class="min-h-screen flex items-center justify-center">
+            <div class="spinner"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        // --- 1. APPLICATION STATE ---
+        // This object holds all the data for our app
+        const state = {
+            currentPage: 'login', // 'login', 'signup', 'home', 'dashboard', 'corporate'
+            currentUser: null, // { id, name, email, profileType }
+            loginError: '',
+            signupError: '',
+
+            // --- Signup Form State ---
+            signupName: '',
+            signupEmail: '',
+            signupPassword: '',
+            signupProfileType: 'Individual', // Default
+
+            // --- Donation Modal State ---
+            showModal: false,
+            modalData: null, // { id, name, description, ngoName (if campaign) }
+            donationAmount: '',
+            donationSuccess: false,
+            aiInsightLoading: false,
+            aiInsightMessage: '', // For donation modal
+            
+            // --- CSR AI Assistant State ---
+            csrIdeasLoading: false,
+            csrIdeas: [], // For CSR page
+            csrIndustryInput: 'Tech', // Default for demo
+            csrBudgetInput: 500000, // Default for demo
+            
+            // --- AI TAX ADVISOR STATE ---
+            aiTaxProfileInput: 'Individual',
+            aiTaxIncomeInput: 1500000,
+            aiTaxAdviceLoading: false,
+            aiTaxAdvice: '', // This will hold the CA's advice
+
+            // --- Transaction Detail Modal State ---
+            showTxDetailModal: false,
+            txDetailData: null,
+            txDetailLoading: false,
+            txDetailTracking: [], // This will hold the lifecycle steps
+
+            // --- CSR MODAL STATES ---
+            showCreateProjectModal: false,
+            showProjectDetailModal: false,
+            projectDetailData: null, // Holds the project being viewed
+            // Form state for new project
+            newProjectName: '',
+            newProjectNGO: '1', // Default to first NGO in list
+            newProjectBudget: 100000,
+            newProjectMilestone: '',
+            // AI Report State
+            aiReportLoading: false,
+            aiReportData: '', // This will hold the generated report
+
+            // --- GLOBAL MOCK DATA (Not user-specific) ---
+            platformStats: {
+                totalDonors: "1,50,000+",
+                totalDonated: "21.5 Cr",
+                topStates: [
+                    { name: "Maharashtra", amount: "5.2 Cr" },
+                    { name: "Delhi", amount: "3.8 Cr" },
+                    { name: "Karnataka", amount: "2.1 Cr" },
+                    { name: "Tamil Nadu", amount: "1.9 Cr" },
+                ]
+            },
+            ngos: [
+                { id: 1, name: 'Akshaya Patra Foundation', description: 'Provides mid-day meals to over 2 million children in India.', is80G: true, category: 'Food & Nutrition' },
+                { id: 2, name: 'Teach for India', description: 'A non-profit organization that aims to eliminate educational inequity in India.', is80G: true, category: 'Education' },
+                { id: 3, name: 'Robin Hood Army', description: 'A volunteer-based, zero-funds organization that distributes surplus food from restaurants to the less fortunate.', is80G: false, category: 'Food & Nutrition' },
+                { id: 4, name: 'Goonj', description: 'Works on disaster relief, humanitarian aid, and community development across India.', is80G: true, category: 'Community' },
+            ],
+            campaigns: [
+                { id: 1, name: 'Mid-Day Meal Fund', description: 'Sponsor a child\'s nutritious meals for a full month.', ngoName: 'Akshaya Patra Foundation' },
+                { id: 2, name: 'Winter Warmth Drive', description: 'Provide blankets and warm clothing to those in need this winter.', ngoName: 'Goonj' },
+                { id: 3, name: 'Student Leadership Camp', description: 'Fund a 3-day leadership camp for 50 high-potential students.', ngoName: 'Teach for India' },
+            ],
+
+            // --- USER-SPECIFIC DATA (Loaded on Login) ---
+            myDonations: [],
+            csrBudget: {},
+            csrProjects: [],
+        };
+
+        // --- MOCK DATABASE ---
+        const mockUserDatabase = {
+            'demo1@gmail.com': { id: 2, name: 'ABC Pvt Ltd', email: 'demo1@gmail.com', profileType: 'Private Limited Company' },
+            'demo2@gmail.com': { id: 1, name: 'Vishal', email: 'demo2@gmail.com', profileType: 'Individual' },
+            'demo3@gmail.com': { id: 3, name: 'Sharma Family HUF', email: 'demo3@gmail.com', profileType: 'HUF' },
+        };
+
+        const mockPasswords = {
+            'demo1@gmail.com': 'pass123',
+            'demo2@gmail.com': 'pass123',
+            'demo3@gmail.com': 'pass123',
+        };
+
+        const mockDonationDatabase = {
+            1: [ // Vishal's Donations
+                { id: 'd1', amount: 5000, ngoName: 'Akshaya Patra Foundation', date: '2025-10-15', txHash: '0x123...abc' },
+                { id: 'd2', amount: 2500, ngoName: 'Robin Hood Army', date: '2025-10-10', txHash: '0x456...def' },
+            ],
+            2: [ // ABC Pvt Ltd's Donations (These are now separate from CSR projects)
+                { id: 'd3', amount: 50000, ngoName: 'Teach for India', date: '2025-09-20', txHash: '0x789...ghi' },
+            ],
+            3: [ // Sharma Family HUF's Donations
+                { id: 'd5', amount: 51000, ngoName: 'Akshaya Patra Foundation', date: '2025-10-01', txHash: '0xdef...mno' },
+            ],
+        };
+
+        const mockCsrDatabase = {
+            2: { // ABC Pvt Ltd's CSR Data
+                totalBudget: 5000000,
+                spent: 350000, // 250k + 100k
+                remaining: 4650000, // 5M - 350k
+                projects: [
+                    { id: 'p1', name: 'Student Leadership Program', ngoName: 'Teach for India', budget: 250000, status: 'Completed', milestones: [{ name: 'Camp Funded', status: 'Completed', txHash: '0xcsr...001' }] },
+                    { id: 'p2', name: 'Winter Drive 2025', ngoName: 'Goonj', budget: 100000, status: 'Completed', milestones: [{ name: 'Blankets Distributed', status: 'Completed', txHash: '0xcsr...002' }] },
+                    { id: 'p3', name: 'National STEM Initiative', ngoName: 'Teach for India', budget: 750000, status: 'In Progress', milestones: [
+                        { name: 'Phase 1: 50 Schools Funded', status: 'In Progress', txHash: '0xcsr...003' }, // This will be approvable
+                        { name: 'Phase 2: Volunteer Training', status: 'Pending', txHash: null } // This will be approvable
+                    ]},
+                ]
+            }
+        };
+
+        // --- 2. PAGE TEMPLATES ---
+
+        // --- LOGIN PAGE ---
+        function LoginPage() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+
+            const formatCrore = (num) => {
+                if (num >= 10000000) {
+                    return (num / 10000000).toFixed(1) + ' Cr';
+                } else if (num >= 100000) {
+                    return (num / 100000).toFixed(1) + ' Lakh';
+                }
+                return num.toLocaleString();
+            };
+
+            return `
+                <div class="min-h-screen w-full flex items-center justify-center p-4" style="background: radial-gradient(circle, #1e293b, #0f172a);">
+                    <div class="w-full max-w-6xl grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+                        
+                        <!-- Left (Info, Stats) -->
+                        <div class="text-center md:text-left">
+                            <div class="flex items-center gap-3 justify-center md:justify-start">
+                                <span class="bg-cyan-500 p-2 rounded-lg"><i data-lucide="shield-check" class="w-6 h-6 text-slate-900"></i></span>
+                                <h1 class="text-4xl font-bold logo-gradient">Trust Fundit</h1>
+                            </div>
+
+                            <!-- Advantages (MOVED UP) -->
+                            <h2 class="text-4xl md:text-5xl font-extrabold text-white mt-8">Our 3-in-1 Platform</h2>
+                            <p class="text-lg text-slate-300 mt-4">
+                                We bring trust, tax savings, and automation to your fingertips.
+                            </p>
+                            <div class="flex flex-col gap-4 mt-6">
+                                <div class="bg-slate-800/50 p-4 rounded-lg flex items-center gap-4 border border-slate-700">
+                                    <i data-lucide="search" class="w-5 h-5 text-cyan-400 flex-shrink-0"></i>
+                                    <span class="text-slate-200"><strong class="font-bold text-slate-100">Blockchain-Verified Tracking:</strong> See the full lifecycle of your donation on the blockchain, from your wallet to its final impact.</span>
+                                </div>
+                                <div class="bg-slate-800/50 p-4 rounded-lg flex items-center gap-4 border border-slate-700">
+                                    <i data-lucide="zap" class="w-5 h-5 text-cyan-400 flex-shrink-0"></i>
+                                    <span class="text-slate-200"><strong class="font-bold text-slate-100">AI-Powered Tax Advice:</strong> Get smart suggestions on how to maximize your tax savings with every donation.</span>
+                                </div>
+                                <div class="bg-slate-800/50 p-4 rounded-lg flex items-center gap-4 border border-slate-700">
+                                    <i data-lucide="briefcase" class="w-5 h-5 text-cyan-400 flex-shrink-0"></i>
+                                    <span class="text-slate-200"><strong class="font-bold text-slate-100">Automated CSR Management:</strong> A full suite for companies to manage, track, and report their CSR activities.</span>
+                                </div>
+                            </div>
+
+                            <!-- Stats (MOVED DOWN) -->
+                            <div class="mt-10">
+                                <h3 class="text-2xl font-bold text-white mb-4">Live Platform Stats</h3>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                                        <p class="text-sm text-slate-400">Total Donated</p>
+                                        <p class="text-3xl font-bold text-cyan-400">${state.platformStats.totalDonated}</p>
+                                    </div>
+                                    <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                                        <p class="text-sm text-slate-400">Verified Donors</p>
+                                        <p class="text-3xl font-bold text-cyan-400">${state.platformStats.totalDonors}</p>
+                                    </div>
+                                </div>
+                                <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700 mt-4">
+                                    <p class="text-sm text-slate-400 mb-3">Top Donating States</p>
+                                    <div class="flex flex-col gap-2">
+                                        ${state.platformStats.topStates.map(st => `
+                                            <div class="flex justify-between items-center">
+                                                <span class="text-slate-200">${st.name}</span>
+                                                <span class="font-medium text-cyan-400">${st.amount}</span>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right (Login Form) -->
+                        <div class="w-full max-w-md mx-auto">
+                            <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-8">
+                                <h3 class="text-3xl font-bold text-center text-white mb-2">Welcome Back</h3>
+                                <p class="text-slate-400 text-center text-sm mb-4">
+                                    For demo: Email: <code class="bg-slate-900 text-cyan-400 px-1 py-0.5 rounded">demo1@gmail.com</code> & Password: <code class="bg-slate-900 text-cyan-400 px-1 py-0.5 rounded">pass123</code>
+                                </p>
+
+                                <form id="login-form" class="flex flex-col gap-4">
+                                    <div>
+                                        <label for="email" class="text-sm font-medium text-slate-300 mb-2 block">Email Address</label>
+                                        <input type="email" id="email" value="demo1@gmail.com" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="you@company.com">
+                                    </div>
+                                    <div>
+                                        <label for="password" class="text-sm font-medium text-slate-300 mb-2 block">Password</label>
+                                        <input type="password" id="password" value="pass123" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="••••••••">
+                                    </div>
+                                    ${state.loginError ? `<p class="text-sm text-red-400">${state.loginError}</p>` : ''}
+                                    <button type="submit" class="w-full bg-cyan-600 text-white text-base font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all">
+                                        Sign In
+                                    </button>
+                                </form>
+
+                                <div class="border-t border-slate-700 mt-6 pt-6">
+                                    <p class="text-sm text-slate-400 text-center mb-4">Or use a quick-login demo user:</p>
+                                    <div class="flex flex-col gap-3">
+                                        <button onclick="handleLogin('demo1@gmail.com', 'pass123')" class="w-full text-sm text-left px-4 py-3 bg-slate-700 hover:bg-slate-600 rounded-lg flex justify-between items-center transition-all">
+                                            <span>Email: <b class="font-medium text-cyan-400">demo1@gmail.com</b> (Corporate)</span>
+                                            <i data-lucide="log-in" class="w-4 h-4 text-slate-400"></i>
+                                        </button>
+                                        <button onclick="handleLogin('demo2@gmail.com', 'pass123')" class="w-full text-sm text-left px-4 py-3 bg-slate-700 hover:bg-slate-600 rounded-lg flex justify-between items-center transition-all">
+                                            <span>Email: <b class="font-medium text-cyan-400">demo2@gmail.com</b> (Individual)</span>
+                                            <i data-lucide="log-in" class="w-4 h-4 text-slate-400"></i>
+                                        </button>
+                                        <button onclick="handleLogin('demo3@gmail.com', 'pass123')" class="w-full text-sm text-left px-4 py-3 bg-slate-700 hover:bg-slate-600 rounded-lg flex justify-between items-center transition-all">
+                                            <span>Email: <b class="font-medium text-cyan-400">demo3@gmail.com</b> (HUF)</span>
+                                            <i data-lucide="log-in" class="w-4 h-4 text-slate-400"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <p class="text-center text-sm text-slate-400 mt-6">
+                                    Don't have an account? 
+                                    <button onclick="navigate('signup')" class="font-medium text-cyan-400 hover:text-cyan-300">Sign Up</button>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // --- NEW: SIGNUP PAGE ---
+        function SignupPage() {
+            return `
+                <div class="min-h-screen w-full flex items-center justify-center p-4" style="background: radial-gradient(circle, #1e293b, #0f172a);">
+                    <div class="w-full max-w-md mx-auto">
+                        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-8">
+                            <div class="flex items-center gap-3 justify-center">
+                                <span class="bg-cyan-500 p-2 rounded-lg"><i data-lucide="shield-check" class="w-5 h-5 text-slate-900"></i></span>
+                                <h1 class="text-2xl font-bold logo-gradient">Trust Fundit</h1>
+                            </div>
+                            <h3 class="text-3xl font-bold text-center text-white mt-4 mb-2">Create Account</h3>
+                            <p class="text-slate-400 text-center text-sm mb-6">Join us and bring transparency to giving.</p>
+
+                            <form id="signup-form" class="flex flex-col gap-4">
+                                <div>
+                                    <label for="signupName" class="text-sm font-medium text-slate-300 mb-2 block">Full Name</label>
+                                    <input type="text" id="signupName" value="${state.signupName}" oninput="state.signupName = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="e.g., Vishal Sharma" required>
+                                </div>
+                                <div>
+                                    <label for="signupEmail" class="text-sm font-medium text-slate-300 mb-2 block">Email Address</label>
+                                    <input type="email" id="signupEmail" value="${state.signupEmail}" oninput="state.signupEmail = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="you@company.com" required>
+                                </div>
+                                <div>
+                                    <label for="signupPassword" class="text-sm font-medium text-slate-300 mb-2 block">Create Password</label>
+                                    <input type="password" id="signupPassword" value="${state.signupPassword}" oninput="state.signupPassword = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="••••••••" required>
+                                </div>
+                                <div>
+                                    <label for="signupProfileType" class="text-sm font-medium text-slate-300 mb-2 block">Account Type</label>
+                                    <select id="signupProfileType" value="${state.signupProfileType}" onchange="state.signupProfileType = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                                        <option value="Individual">Individual</option>
+                                        <option value="HUF">HUF (Hindu Undivided Family)</option>
+                                        <option value="Private Limited Company">Private Limited Company</option>
+                                    </select>
+                                </div>
+                                
+                                ${state.signupError ? `<p class="text-sm text-red-400">${state.signupError}</p>` : ''}
+                                
+                                <button type="submit" class="w-full bg-cyan-600 text-white text-base font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all mt-2">
+                                    Create My Account
+                                </button>
+                            </form>
+                            
+                            <p class="text-center text-sm text-slate-400 mt-6">
+                                Already have an account? 
+                                <button onclick="navigate('login')" class="font-medium text-cyan-400 hover:text-cyan-300">Sign In</button>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- NAVBAR COMPONENT ---
+        function Navbar() {
+            if (!state.currentUser) return ''; // Don't show navbar on login/signup
+
+            const showCorporateLink = state.currentUser.profileType === 'Private Limited Company';
+
+            return `
+                <nav class="fixed top-0 left-0 right-0 z-40 bg-slate-900/60 backdrop-blur-lg border-b border-slate-700/50">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div class="flex justify-between items-center h-20">
+                            <!-- Logo -->
+                            <div class="flex items-center gap-3">
+                                <span class="bg-cyan-500 p-2 rounded-lg"><i data-lucide="shield-check" class="w-6 h-6 text-slate-900"></i></span>
+                                <h1 class="text-2xl font-bold logo-gradient">Trust Fundit</h1>
+                            </div>
+                            
+                            <!-- Middle Navigation -->
+                            <div class="hidden md:flex bg-slate-800/70 p-1.5 rounded-full border border-slate-700">
+                                <button onclick="navigate('home')" class="${state.currentPage === 'home' ? 'bg-cyan-500 text-slate-900' : 'text-slate-300 hover:bg-slate-700'} px-4 py-1.5 rounded-full text-sm font-medium transition-all">Home</button>
+                                <button onclick="navigate('dashboard')" class="${state.currentPage === 'dashboard' ? 'bg-cyan-500 text-slate-900' : 'text-slate-300 hover:bg-slate-700'} px-4 py-1.5 rounded-full text-sm font-medium transition-all">Dashboard</button>
+                                ${showCorporateLink ? `<button onclick="navigate('corporate')" class="${state.currentPage === 'corporate' ? 'bg-cyan-500 text-slate-900' : 'text-slate-300 hover:bg-slate-700'} px-4 py-1.5 rounded-full text-sm font-medium transition-all">CSR Portal</button>` : ''}
+                            </div>
+                            
+                            <!-- Right (User & Logout) -->
+                            <div class="flex items-center gap-4">
+                                <div class="text-right">
+                                    <div class="text-sm font-medium text-white">${state.currentUser.name}</div>
+                                    <div class="text-xs text-slate-400">${state.currentUser.profileType}</div>
+                                </div>
+                                <button onclick="handleLogout()" class="p-2 rounded-full text-slate-400 hover:bg-slate-700 transition-all" title="Logout">
+                                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            `;
+        }
+
+        // --- HOME PAGE (Landing Page) ---
+        function HomePage() {
+            return `
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-16 animate-fade-in">
+                    <div class="text-center">
+                        <h1 class="text-5xl md:text-6xl font-extrabold">Welcome, <span class="text-gradient">${state.currentUser.name}!</span></h1>
+                        <p class="text-xl text-slate-300 mt-4 max-w-2xl mx-auto">
+                            Start making a difference today. Explore verified NGOs and campaigns, or manage your corporate giving.
+                        </p>
+                    </div>
+
+                    <!-- Verified NGOs -->
+                    <div class="mt-16">
+                        <h2 class="text-3xl font-bold mb-6">Verified NGOs</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                            ${state.ngos.map(ngo => `
+                                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 flex flex-col justify-between">
+                                    <div>
+                                        <span class="text-xs bg-cyan-500/10 text-cyan-300 font-medium px-2 py-0.5 rounded-full">${ngo.category}</span>
+                                        <h3 class="text-xl font-bold mt-4">${ngo.name}</h3>
+                                        <p class="text-sm text-slate-400 mt-2 mb-4">${ngo.description}</p>
+                                    </div>
+                                    <button onclick="handleDonateClick('${ngo.id}', 'ngo')" class="w-full bg-slate-700 text-white font-medium py-2.5 rounded-lg hover:bg-slate-600 transition-all">
+                                        Donate Now
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <!-- Featured Campaigns -->
+                    <div class="mt-16">
+                        <h2 class="text-3xl font-bold mb-6">Featured Campaigns</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            ${state.campaigns.map(campaign => `
+                                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                                    <h3 class="text-xl font-bold">${campaign.name}</h3>
+                                    <p class="text-sm text-slate-400 mt-1">by <span class="font-medium text-slate-300">${campaign.ngoName}</span></p>
+                                    <p class="text-sm text-slate-400 mt-3 mb-5">${campaign.description}</p>
+                                    <button onclick="handleDonateClick('${campaign.id}', 'campaign')" class="w-full bg-cyan-600 text-white font-medium py-2.5 rounded-lg hover:bg-cyan-500 transition-all">
+                                        Support Campaign
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- DASHBOARD PAGE ---
+        function DashboardPage() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+
+            const totalDonated = state.myDonations.reduce((sum, d) => sum + d.amount, 0);
+            
+            return `
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-16 animate-fade-in">
+                    <h1 class="text-4xl font-extrabold mb-8">My Donor Dashboard</h1>
+                    
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <!-- Left Column (Stats & History) -->
+                        <div class="lg:col-span-2">
+                            <!-- Stats Card -->
+                            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 mb-8">
+                                <h3 class="text-sm font-medium text-slate-400">Total Donated</h3>
+                                <p class="text-4xl font-bold text-cyan-400 mt-2">${formatIndianCurrency(totalDonated)}</p>
+                            </div>
+
+                            <!-- Donation History -->
+                            <div>
+                                <h2 class="text-2xl font-bold mb-4">My Donation History</h2>
+                                <div class="flex flex-col gap-4 max-h-[600px] overflow-y-auto pr-2">
+                                    ${state.myDonations.length > 0 ? state.myDonations.map(donation => {
+                                        // Find the NGO to check its 80G status
+                                        const ngo = state.ngos.find(n => n.name === donation.ngoName);
+                                        return `
+                                            <!-- UPDATED: Made this a button -->
+                                            <button 
+                                                onclick="handleViewDonation('${donation.id}')" 
+                                                class="bg-slate-800/60 p-4 rounded-2xl border border-slate-700 text-left hover:bg-slate-800 transition-all w-full"
+                                            >
+                                                <div class="flex justify-between items-center">
+                                                    <span class="text-lg font-bold">${formatIndianCurrency(donation.amount)}</span>
+                                                    ${ngo && ngo.is80G ? '<span class="text-xs bg-green-500/20 text-green-300 font-medium px-2 py-0.5 rounded-full">80G</span>' : ''}
+                                                </div>
+                                                <p class="text-slate-300 mt-1">To: ${donation.ngoName}</p>
+                                                <p class="text-sm text-slate-400">${donation.date}</p>
+                                                <a href="https://polygonscan.com/tx/${donation.txHash}" target="_blank" onclick="event.stopPropagation()" class="text-xs text-cyan-400 hover:text-cyan-300 truncate block mt-2">
+                                                    Hash: ${donation.txHash} <i data-lucide="external-link" class="w-3 h-3 inline-block ml-1"></i>
+                                                </a>
+                                            </button>
+                                        `
+                                    }).join('') : `
+                                        <p class="text-slate-400 text-sm">You haven't made any donations yet.</p>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Column (AI Tax Advisor) -->
+                        <div class="lg:col-span-1">
+                            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 sticky top-24">
+                                <div class="flex items-center gap-3">
+                                    <i data-lucide="zap" class="w-6 h-6 text-cyan-400"></i>
+                                    <h2 class="text-2xl font-bold">AI Tax Advisor</h2>
+                                </div>
+                                <p class="text-sm text-slate-400 mt-2 mb-4">
+                                    Get personalized advice on how your donations can provide tax benefits based on your profile.
+                                </p>
+                                
+                                <!-- User Profile Inputs -->
+                                <div class="flex flex-col gap-4 mb-4">
+                                    <div>
+                                        <label for="taxProfile" class="text-sm font-medium text-slate-300 mb-2 block">My Profile</label>
+                                        <select id="taxProfile" onchange="state.aiTaxProfileInput = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                                            <option value="Individual" ${state.currentUser.profileType === 'Individual' ? 'selected' : ''}>Individual</option>
+                                            <option value="HUF" ${state.currentUser.profileType === 'HUF' ? 'selected' : ''}>HUF</option>
+                                            <option value="Private Limited Company" ${state.currentUser.profileType === 'Private Limited Company' ? 'selected' : ''}>Private Limited Company</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="taxIncome" class="text-sm font-medium text-slate-300 mb-2 block">Est. Annual Income (INR)</label>
+                                        <input type="number" id="taxIncome" value="${state.aiTaxIncomeInput}" oninput="state.aiTaxIncomeInput = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white" placeholder="1500000">
+                                    </div>
+                                </div>
+
+                                <button onclick="handleGetTaxAdvice()" class="w-full bg-cyan-600 text-white font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all flex items-center justify-center gap-2">
+                                    ${state.aiTaxAdviceLoading ? '<div class="spinner-sm"></div> Analyzing...' : '✨ Analyze My Tax Savings'}
+                                </button>
+                                
+                                <!-- AI Tax Advice Result -->
+                                <div class="mt-4 ${state.aiTaxAdvice ? 'block' : 'hidden'}">
+                                    <h3 class="font-bold text-slate-100 mb-2">Your Tax Savings Analysis:</h3>
+                                    <div class="text-sm text-slate-300 bg-slate-700/50 p-4 rounded-lg prose prose-sm prose-invert max-w-none prose-p:text-slate-300 prose-ul:text-slate-300">
+                                        <!-- AI-generated content will be injected here -->
+                                        ${state.aiTaxAdvice}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- CORPORATE CSR PAGE (HEAVILY UPDATED) ---
+        function CorporatePage() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+
+            const formatCrore = (num) => {
+                if (num >= 10000000) {
+                    return (num / 10000000).toFixed(1) + ' Cr';
+                } else if (num >= 100000) {
+                    return (num / 100000).toFixed(1) + ' Lakh';
+                }
+                return num.toLocaleString();
+            };
+
+            if (!state.csrBudget.totalBudget && state.csrBudget.totalBudget !== 0) { // Check for 0 as well
+                return `
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-16 animate-fade-in">
+                        <h1 class="text-4xl font-extrabold mb-4">CSR Portal</h1>
+                        <p class="text-slate-400">Loading your corporate data...</p>
+                    </div>
+                `;
+            }
+
+            // Calculate "Allocated" (In Progress) budget
+            const allocated = state.csrProjects
+                .filter(p => p.status === 'In Progress')
+                .reduce((sum, p) => sum + p.budget, 0);
+            
+            const remainingToAllocate = state.csrBudget.totalBudget - state.csrBudget.spent - allocated;
+
+            return `
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-16 animate-fade-in">
+                    <h1 class="text-4xl font-extrabold mb-2">Corporate CSR Portal</h1>
+                    <p class="text-lg text-slate-400 mb-8">Manage, track, and report your company's social impact.</p>
+
+                    <!-- Budget Overview -->
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                            <h3 class="text-sm font-medium text-slate-400">Total Annual Budget</h3>
+                            <p class="text-4xl font-bold text-cyan-400 mt-2">${formatIndianCurrency(state.csrBudget.totalBudget)}</p>
+                        </div>
+                        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                            <h3 class="text-sm font-medium text-slate-400">Total Spent (Verified)</h3>
+                            <p class="text-4xl font-bold text-white mt-2">${formatIndianCurrency(state.csrBudget.spent)}</p>
+                        </div>
+                        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                            <h3 class="text-sm font-medium text-slate-400">Allocated (In Progress)</h3>
+                            <p class="text-4xl font-bold text-yellow-400 mt-2">${formatIndianCurrency(allocated)}</p>
+                        </div>
+                        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                            <h3 class="text-sm font-medium text-slate-400">Remaining to Allocate</h3>
+                            <p class="text-4xl font-bold text-green-400 mt-2">${formatIndianCurrency(remainingToAllocate)}</p>
+                        </div>
+                    </div>
+
+                    <!-- Main Content (Projects & AI Tools) -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <!-- Left: CSR Projects -->
+                        <div class="lg:col-span-2">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-2xl font-bold">Active CSR Projects</h2>
+                                <button onclick="openCreateProjectModal()" class="bg-cyan-600 text-white font-medium py-2 px-4 rounded-lg hover:bg-cyan-500 transition-all flex items-center gap-2">
+                                    <i data-lucide="plus" class="w-5 h-5"></i> New Project
+                                </button>
+                            </div>
+                            <div class="flex flex-col gap-4">
+                                ${state.csrProjects.map(project => `
+                                    <!-- MADE THIS A CLICKABLE BUTTON -->
+                                    <button onclick="handleViewProjectDetail('${project.id}')" class="w-full bg-slate-800/60 p-5 rounded-2xl border border-slate-700 text-left hover:bg-slate-800 transition-all">
+                                        <div class="flex justify-between items-start">
+                                            <div>
+                                                <h3 class="text-xl font-bold">${project.name}</h3>
+                                                <p class="text-sm text-slate-400">with ${project.ngoName}</p>
+                                            </div>
+                                            <span class="text-sm ${project.status === 'Completed' ? 'bg-green-500/20 text-green-300' : 'bg-yellow-500/20 text-yellow-300'} font-medium px-2 py-0.5 rounded-full">${project.status}</span>
+                                        </div>
+                                        <div class="mt-4">
+                                            <p class="text-sm text-slate-300">Budget: <span class="font-bold text-white">${formatIndianCurrency(project.budget)}</span></p>
+                                            <div class="mt-2">
+                                                <p class="text-sm font-medium text-slate-300 mb-2">Milestones:</p>
+                                                <div class="flex flex-col gap-2">
+                                                    ${project.milestones.map(m => `
+                                                        <div class="flex items-center gap-2">
+                                                            ${m.status === 'Completed' ? '<i data-lucide="check-circle" class="w-4 h-4 text-green-400"></i>' : (m.status === 'In Progress' ? '<i data-lucide="loader-2" class="w-4 h-4 text-yellow-400 animate-spin"></i>' : '<i data-lucide="circle-dashed" class="w-4 h-4 text-slate-500"></i>')}
+                                                            <span class="text-slate-300">${m.name}</span>
+                                                        </div>
+                                                    `).join('')}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <!-- Right: AI Tools Column -->
+                        <div class="lg:col-span-1 flex flex-col gap-8">
+                            <!-- AI CSR Idea Generator -->
+                            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 sticky top-24">
+                                <div class="flex items-center gap-3">
+                                    <i data-lucide="lightbulb" class="w-6 h-6 text-cyan-400"></i>
+                                    <h2 class="text-2xl font-bold">AI Idea Generator</h2>
+                                </div>
+                                <p class="text-sm text-slate-400 mt-2 mb-4">
+                                    Generate creative CSR project ideas tailored to your company's profile.
+                                </p>
+
+                                <div class="flex flex-col gap-4 mb-4">
+                                    <div>
+                                        <label for="csrIndustry" class="text-sm font-medium text-slate-300 mb-2 block">Our Industry</label>
+                                        <input type="text" id="csrIndustry" value="${state.csrIndustryInput}" oninput="state.csrIndustryInput = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white" placeholder="e.g., Tech, Pharma, Banking">
+                                    </div>
+                                    <div>
+                                        <label for="csrBudget" class="text-sm font-medium text-slate-300 mb-2 block">Est. Project Budget (INR)</label>
+                                        <input type="number" id="csrBudget" value="${state.csrBudgetInput}" oninput="state.csrBudgetInput = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white" placeholder="500000">
+                                    </div>
+                                </div>
+                                
+                                <button onclick="handleGetCSRIdeas()" class="w-full bg-cyan-600 text-white font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all flex items-center justify-center gap-2">
+                                    ${state.csrIdeasLoading ? '<div class="spinner-sm"></div> Generating...' : '💡 Generate Ideas'}
+                                </button>
+                                
+                                <div class="mt-4 ${state.csrIdeas.length > 0 ? 'block' : 'hidden'}">
+                                    <h3 class="font-bold text-slate-100 mb-2">Generated Ideas:</h3>
+                                    <div class="flex flex-col gap-3 max-h-40 overflow-y-auto">
+                                        ${state.csrIdeas.map(idea => `
+                                            <div class="text-sm text-slate-300 bg-slate-700/50 p-4 rounded-lg">
+                                                <p class="font-bold text-white">${idea.title}</p>
+                                                <p class="mt-1">${idea.description}</p>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- *** NEW: AI REPORT GENERATOR *** -->
+                            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 sticky top-[30rem]">
+                                <div class="flex items-center gap-3">
+                                    <i data-lucide="file-text" class="w-6 h-6 text-cyan-400"></i>
+                                    <h2 class="text-2xl font-bold">AI Report Generator</h2>
+                                </div>
+                                <p class="text-sm text-slate-400 mt-2 mb-4">
+                                    Generate an executive summary of your annual CSR impact based on verified, completed projects.
+                                </p>
+                                
+                                <button onclick="handleGetAIReport()" class="w-full bg-cyan-600 text-white font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all flex items-center justify-center gap-2">
+                                    ${state.aiReportLoading ? '<div class="spinner-sm"></div> Generating...' : '✍️ Generate Report Summary'}
+                                </button>
+                                
+                                <div class="mt-4 ${state.aiReportData ? 'block' : 'hidden'}">
+                                    <h3 class="font-bold text-slate-100 mb-2">Annual Report Summary:</h3>
+                                    <div class="text-sm text-slate-300 bg-slate-700/50 p-4 rounded-lg prose prose-sm prose-invert max-w-none prose-p:text-slate-300">
+                                        ${state.aiReportData}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- DONATION MODAL ---
+        function DonationModal() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+
+            if (!state.showModal || !state.modalData) return '';
+
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0, 0, 0, 0.7);">
+                    <div class="w-full max-w-lg bg-slate-800 rounded-2xl border border-slate-700 shadow-xl transform transition-all" style="animation: slideUp 0.3s ease-out forwards;">
+                        
+                        <!-- Header -->
+                        <div class="flex justify-between items-center p-6 border-b border-slate-700">
+                            <h2 class="text-2xl font-bold">Donate to ${state.modalData.name}</h2>
+                            <button onclick="closeDonationModal()" class="p-2 rounded-full text-slate-400 hover:bg-slate-700 transition-all">
+                                <i data-lucide="x" class="w-6 h-6"></i>
+                            </button>
+                        </div>
+
+                        <!-- Content -->
+                        <div class="p-6">
+                            ${state.donationSuccess ? `
+                            <!-- Success Message -->
+                            <div class="text-center animate-fade-in">
+                                <i data-lucide="party-popper" class="w-20 h-20 text-cyan-400 mx-auto"></i>
+                                <h3 class="text-3xl font-bold mt-4">Thank You!</h3>
+                                <p class="text-lg text-slate-300 mt-2">Your donation was successful.</p>
+                                <p class="text-sm text-slate-400 mt-4">Your transaction is being verified on the blockchain. You can track its full lifecycle in your dashboard.</p>
+                                <button onclick="closeDonationModal()" class="w-full bg-cyan-600 text-white text-base font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all mt-8">
+                                    Done
+                                </button>
+                            </div>
+                            ` : `
+                            <!-- Donation Form -->
+                            <form onsubmit="event.preventDefault(); confirmDonation();">
+                                <p class="text-slate-300 mb-6">${state.modalData.description}</p>
+                                
+                                <!-- Amount Input -->
+                                <div>
+                                    <label class="text-sm font-medium text-slate-300 mb-2 block">Amount (INR)</label>
+                                    <div class="grid grid-cols-3 gap-3">
+                                        <div class="relative col-span-2">
+                                            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-lg">₹</span>
+                                            <input
+                                                type="number"
+                                                id="donationAmountInput"
+                                                value="${state.donationAmount}"
+                                                oninput="handleAmountChange(this.value)"
+                                                placeholder="500"
+                                                class="w-full bg-slate-700 border border-slate-600 rounded-lg p-4 pl-10 text-white text-lg placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                            />
+                                        </div>
+                                        <!-- "Analyze" BUTTON -->
+                                        <button
+                                            type="button" 
+                                            onclick="handleAnalyzeImpact()"
+                                            class="col-span-1 w-full px-4 py-3 bg-cyan-600 text-white text-sm font-bold rounded-lg hover:bg-cyan-500 transition-all flex items-center justify-center gap-2"
+                                        >
+                                            <i data-lucide="zap" class="w-4 h-4"></i> Analyze
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <!-- AI Insight Box -->
+                                <div class="mt-4 ${state.aiInsightMessage || state.aiInsightLoading ? 'block' : 'hidden'}">
+                                    <label class="text-sm font-medium text-slate-300 mb-2 block">✨ AI Impact Analysis</label>
+                                    <div class="bg-slate-700/50 p-4 rounded-lg min-h-[60px] flex items-center">
+                                        ${state.aiInsightLoading ? 
+                                        '<div class="flex items-center gap-2 text-slate-400"><div class="spinner-sm"></div><span>Analyzing impact...</span></div>' : 
+                                        `<p class="text-cyan-300 text-sm">${state.aiInsightMessage}</p>`
+                                        }
+                                    </div>
+                                </div>
+
+                                <!-- Submit Button -->
+                                <button type="submit" class="w-full bg-green-600 text-white text-base font-bold py-3 rounded-lg hover:bg-green-500 transition-all mt-8">
+                                    Confirm Donation
+                                </button>
+                                <p class="text-xs text-slate-500 text-center mt-2">Simulates a real donation using UPI/Card.</p>
+                            </form>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // --- TRANSACTION DETAIL MODAL ---
+        function TransactionDetailModal() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+
+            if (!state.showTxDetailModal || !state.txDetailData) return '';
+
+            const donation = state.txDetailData;
+
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0, 0, 0, 0.7);">
+                    <div class="w-full max-w-2xl bg-slate-800 rounded-2xl border border-slate-700 shadow-xl transform transition-all max-h-[90vh] flex flex-col" style="animation: slideUp 0.3s ease-out forwards;">
+                        
+                        <!-- Header -->
+                        <div class="flex justify-between items-center p-6 border-b border-slate-700 flex-shrink-0">
+                            <h2 class="text-2xl font-bold">Donation Lifecycle</h2>
+                            <button onclick="closeTxDetailModal()" class="p-2 rounded-full text-slate-400 hover:bg-slate-700 transition-all">
+                                <i data-lucide="x" class="w-6 h-6"></i>
+                            </button>
+                        </div>
+
+                        <!-- Content -->
+                        <div class="p-6 overflow-y-auto">
+                            <!-- Summary -->
+                            <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-700 mb-6">
+                                <div class="flex justify-between items-center">
+                                    <div>
+                                        <p class="text-sm text-slate-400">You donated</p>
+                                        <p class="text-3xl font-bold text-cyan-400">${formatIndianCurrency(donation.amount)}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="text-sm text-slate-400">To</p>
+                                        <p class="text-xl font-bold">${donation.ngoName}</p>
+                                    </div>
+                                </div>
+                                <div class="border-t border-slate-700 mt-4 pt-3">
+                                    <p class="text-sm text-slate-400">Date: ${donation.date}</p>
+                                    <a href="https://polygonscan.com/tx/${donation.txHash}" target="_blank" class="text-sm text-cyan-400 hover:text-cyan-300 truncate block mt-1">
+                                        Transaction Hash: ${donation.txHash} <i data-lucide="external-link" class="w-3 h-3 inline-block ml-1"></i>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <!-- Lifecycle Stepper -->
+                            <h3 class="text-xl font-bold mb-4">Fund Lifecycle</h3>
+                            ${state.txDetailLoading ? `
+                                <div class="flex justify-center items-center h-48">
+                                    <div class="spinner"></div>
+                                </div>
+                            ` : `
+                                <div>
+                                    ${state.txDetailTracking.map(step => `
+                                        <div class="stepper-item">
+                                            <div class="stepper-line"></div>
+                                            <div class="stepper-icon ${step.status === 'Completed' ? 'bg-cyan-500 text-slate-900' : 'bg-slate-700 text-slate-400'}">
+                                                <i data-lucide="${step.icon}" class="w-5 h-5"></i>
+                                            </div>
+                                            <div class="ml-4">
+                                                <p class="font-bold text-lg">${step.title}</p>
+                                                <p class="text-slate-400 text-sm">${step.description}</p>
+                                                ${step.txHash ? `
+                                                    <a href="https://polygonscan.com/tx/${step.txHash}" target="_blank" onclick="event.stopPropagation()" class="text-xs text-cyan-400 hover:text-cyan-300 truncate block mt-1">
+                                                        Ref Hash: ${step.txHash} <i data-lucide="external-link" class="w-3 h-3 inline-block ml-1"></i>
+                                                    </a>
+                                                ` : ''}
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- *** NEW: CREATE PROJECT MODAL *** ---
+        function CreateProjectModal() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+
+            if (!state.showCreateProjectModal) return '';
+
+            const allocated = state.csrProjects
+                .filter(p => p.status === 'In Progress')
+                .reduce((sum, p) => sum + p.budget, 0);
+            const availableBudget = state.csrBudget.totalBudget - state.csrBudget.spent - allocated;
+
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0, 0, 0, 0.7);">
+                    <div class="w-full max-w-lg bg-slate-800 rounded-2xl border border-slate-700 shadow-xl transform transition-all" style="animation: slideUp 0.3s ease-out forwards;">
+                        
+                        <!-- Header -->
+                        <div class="flex justify-between items-center p-6 border-b border-slate-700">
+                            <h2 class="text-2xl font-bold">Create New CSR Project</h2>
+                            <button onclick="closeCreateProjectModal()" class="p-2 rounded-full text-slate-400 hover:bg-slate-700 transition-all">
+                                <i data-lucide="x" class="w-6 h-6"></i>
+                            </button>
+                        </div>
+
+                        <!-- Content -->
+                        <div class="p-6">
+                            <form id="create-project-form" class="flex flex-col gap-4">
+                                <div>
+                                    <label for="newProjectName" class="text-sm font-medium text-slate-300 mb-2 block">Project Name</label>
+                                    <input type="text" id="newProjectName" value="${state.newProjectName}" oninput="state.newProjectName = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white" placeholder="e.g., Girls in STEM Scholarship" required>
+                                </div>
+                                <div>
+                                    <label for="newProjectNGO" class="text-sm font-medium text-slate-300 mb-2 block">Implementing NGO</label>
+                                    <select id="newProjectNGO" value="${state.newProjectNGO}" onchange="state.newProjectNGO = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white">
+                                        ${state.ngos.map(ngo => `<option value="${ngo.id}">${ngo.name}</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="newProjectBudget" class="text-sm font-medium text-slate-300 mb-2 block">Total Project Budget (INR)</label>
+                                    <input type="number" id="newProjectBudget" value="${state.newProjectBudget}" oninput="state.newProjectBudget = Number(this.value)" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white" required>
+                                    <p class="text-xs text-slate-400 mt-1">Available to allocate: ${formatIndianCurrency(availableBudget)}</p>
+                                </div>
+                                <div>
+                                    <label for="newProjectMilestone" class="text-sm font-medium text-slate-300 mb-2 block">First Milestone</label>
+                                    <input type="text" id="newProjectMilestone" value="${state.newProjectMilestone}" oninput="state.newProjectMilestone = this.value" class="w-full bg-slate-700 border border-slate-600 rounded-lg p-3 text-white" placeholder="e.g., Phase 1: Student Selection" required>
+                                </div>
+                                <button type="submit" class="w-full bg-cyan-600 text-white text-base font-bold py-3 rounded-lg hover:bg-cyan-500 transition-all mt-2">
+                                    Create & Allocate Project
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- *** NEW: PROJECT DETAIL MODAL *** ---
+        function ProjectDetailModal() {
+            // Helper function for Indian numbering
+            const formatIndianCurrency = (num) => {
+                const parts = num.toString().split('.');
+                let lastThree = parts[0].substring(parts[0].length - 3);
+                const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+                if (otherNumbers !== '') lastThree = ',' + lastThree;
+                let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+                if (parts[1]) res += '.' + parts[1];
+                return '₹' + res;
+            };
+            
+            if (!state.showProjectDetailModal || !state.projectDetailData) return '';
+
+            const project = state.projectDetailData;
+
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0, 0, 0, 0.7);">
+                    <div class="w-full max-w-2xl bg-slate-800 rounded-2xl border border-slate-700 shadow-xl transform transition-all max-h-[90vh] flex flex-col" style="animation: slideUp 0.3s ease-out forwards;">
+                        
+                        <!-- Header -->
+                        <div class="flex justify-between items-center p-6 border-b border-slate-700 flex-shrink-0">
+                            <h2 class="text-2xl font-bold">Project: ${project.name}</h2>
+                            <button onclick="closeProjectDetailModal()" class="p-2 rounded-full text-slate-400 hover:bg-slate-700 transition-all">
+                                <i data-lucide="x" class="w-6 h-6"></i>
+                            </button>
+                        </div>
+
+                        <!-- Content -->
+                        <div class="p-6 overflow-y-auto">
+                            <!-- Summary -->
+                            <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-700 mb-6">
+                                <div class="flex justify-between items-center">
+                                    <div>
+                                        <p class="text-sm text-slate-400">Total Budget</p>
+                                        <p class="text-3xl font-bold text-cyan-400">${formatIndianCurrency(project.budget)}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="text-sm text-slate-400">Status</p>
+                                        <span class="text-lg font-bold ${project.status === 'Completed' ? 'text-green-400' : 'text-yellow-400'}">${project.status}</span>
+                                    </div>
+                                </div>
+                                <p class="text-sm text-slate-400 mt-2">NGO: <span class="font-medium text-slate-200">${project.ngoName}</span></p>
+                            </div>
+
+                            <!-- Milestones -->
+                            <h3 class="text-xl font-bold mb-4">Project Milestones</h3>
+                            <div class="flex flex-col gap-4">
+                                ${project.milestones.map((milestone, index) => `
+                                    <div class="bg-slate-700/50 p-4 rounded-lg">
+                                        <div class="flex justify-between items-start">
+                                            <div class="flex items-center gap-3">
+                                                ${milestone.status === 'Completed' ? '<i data-lucide="check-circle" class="w-5 h-5 text-green-400 flex-shrink-0"></i>' : (milestone.status === 'In Progress' ? '<i data-lucide="loader-2" class="w-5 h-5 text-yellow-400 animate-spin flex-shrink-0"></i>' : '<i data-lucide="circle-dashed" class="w-5 h-5 text-slate-500 flex-shrink-0"></i>')}
+                                                <div>
+                                                    <p class="font-bold ${milestone.status === 'Completed' ? 'text-slate-400 line-through' : 'text-white'}">${milestone.name}</p>
+                                                    <p class="text-xs text-slate-400">Status: ${milestone.status}</p>
+                                                </div>
+                                            </div>
+                                            
+                                            <!-- The Interactive Button! -->
+                                            ${milestone.status === 'In Progress' || milestone.status === 'Pending' ? `
+                                                <button onclick="handleApproveMilestone('${project.id}', ${index})" class="bg-green-600 text-white text-sm font-medium py-2 px-3 rounded-lg hover:bg-green-500 transition-all flex-shrink-0">
+                                                    Approve & Release Funds
+                                                </button>
+                                            ` : ''}
+                                        </div>
+                                        ${milestone.txHash ? `
+                                            <a href="https://polygonscan.com/tx/${milestone.txHash}" target="_blank" onclick="event.stopPropagation()" class="text-xs text-cyan-400 hover:text-cyan-300 truncate block mt-2 ml-8">
+                                                Ref Hash: ${milestone.txHash} <i data-lucide="external-link" class="w-3 h-3 inline-block ml-1"></i>
+                                            </a>
+                                        ` : ''}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+
+        // --- 3. MAIN RENDER FUNCTION ---
+        function renderApp() {
+            const appEl = document.getElementById('app');
+            if (!appEl) return;
+
+            let pageHtml = '';
+            
+            // Check if user is logged in
+            if (state.currentUser) {
+                // User is logged in, show the main app
+                const showCorporateLink = state.currentUser.profileType === 'Private Limited Company';
+
+                switch (state.currentPage) {
+                    case 'home':
+                        pageHtml = HomePage();
+                        break;
+                    case 'dashboard':
+                        pageHtml = DashboardPage();
+                        break;
+                    case 'corporate':
+                        if (showCorporateLink) {
+                            pageHtml = CorporatePage();
+                        } else {
+                            pageHtml = HomePage(); // Default to home if not corporate
+                            state.currentPage = 'home';
+                        }
+                        break;
+                    default:
+                        pageHtml = HomePage();
+                        state.currentPage = 'home';
+                }
+                
+                appEl.innerHTML = `
+                    ${Navbar()}
+                    ${pageHtml}
+                    ${DonationModal()}
+                    ${TransactionDetailModal()}
+                    ${CreateProjectModal()}
+                    ${ProjectDetailModal()}
+                `;
+            } else {
+                // User is not logged in, show Login or Signup page
+                if (state.currentPage === 'signup') {
+                    appEl.innerHTML = SignupPage();
+                } else {
+                    appEl.innerHTML = LoginPage();
+                    state.currentPage = 'login';
+                }
+            }
+
+            // After rendering, update icons
+            lucide.createIcons();
+
+            // Re-attach form listeners
+            const loginForm = document.getElementById('login-form');
+            if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
+            
+            const signupForm = document.getElementById('signup-form');
+            if (signupForm) signupForm.addEventListener('submit', handleSignup);
+            
+            const createProjectForm = document.getElementById('create-project-form');
+            if (createProjectForm) createProjectForm.addEventListener('submit', handleCreateProject);
+        }
+
+        
+        // --- 4. EVENT HANDLERS ---
+
+        // Helper function for Indian numbering
+        const formatIndianCurrency = (num) => {
+            if (typeof num !== 'number') {
+                num = Number(num) || 0;
+            }
+            const parts = num.toString().split('.');
+            let lastThree = parts[0].substring(parts[0].length - 3);
+            const otherNumbers = parts[0].substring(0, parts[0].length - 3);
+            if (otherNumbers !== '') lastThree = ',' + lastThree;
+            let res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
+            if (parts[1]) res += '.' + parts[1];
+            return '₹' + res;
+        };
+
+        // Helper function for Crores/Lakhs
+        const formatCrore = (num) => {
+            if (num >= 10000000) {
+                return (num / 10000000).toFixed(1) + ' Cr';
+            } else if (num >= 100000) {
+                return (num / 100000).toFixed(1) + ' Lakh';
+            }
+            return formatIndianCurrency(num);
+        };
+
+        // --- LOGIN/LOGOUT/SIGNUP HANDLERS ---
+        function handleLogin(email, password) {
+            const user = mockUserDatabase[email];
+            if (user && mockPasswords[email] === password) {
+                state.currentUser = { ...user };
+                
+                // Load user-specific data
+                state.myDonations = mockDonationDatabase[user.id] ? [...mockDonationDatabase[user.id]] : [];
+                
+                if (user.profileType === 'Private Limited Company') {
+                    // Deep copy CSR data to prevent mutation issues during demo
+                    const originalCsrData = mockCsrDatabase[user.id];
+                    if (originalCsrData) {
+                        // Recalculate budget to reflect current state
+                        const spent = originalCsrData.projects
+                            .filter(p => p.status === 'Completed')
+                            .reduce((sum, p) => sum + p.budget, 0);
+                        const allocated = originalCsrData.projects
+                            .filter(p => p.status === 'In Progress')
+                            .reduce((sum, p) => sum + p.budget, 0);
+                        
+                        state.csrBudget = {
+                            totalBudget: originalCsrData.totalBudget,
+                            spent: spent,
+                            remaining: originalCsrData.totalBudget - spent - allocated
+                        };
+                        
+                        // Deep copy projects
+                        state.csrProjects = originalCsrData.projects.map(p => ({
+                            ...p,
+                            milestones: p.milestones.map(m => ({ ...m }))
+                        }));
+                    } else {
+                         state.csrBudget = { totalBudget: 0, spent: 0, remaining: 0 };
+                         state.csrProjects = [];
+                    }
+
+                    state.aiTaxProfileInput = 'Private Limited Company';
+                    state.aiTaxIncomeInput = 50000000;
+                    navigate('corporate');
+                } else if (user.profileType === 'HUF') {
+                    state.aiTaxProfileInput = 'HUF';
+                    state.aiTaxIncomeInput = 2500000;
+                    navigate('dashboard');
+                } else {
+                    state.aiTaxProfileInput = 'Individual';
+                    state.aiTaxIncomeInput = 1500000;
+                    navigate('dashboard');
+                }
+                
+                state.loginError = '';
+            } else {
+                state.loginError = 'Invalid email or password.';
+                renderApp();
+            }
+        }
+
+        function handleLoginSubmit(event) {
+            event.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            handleLogin(email, password);
+        }
+
+        function handleLogout() {
+            state.currentUser = null;
+            state.currentPage = 'login';
+            state.myDonations = [];
+            state.csrBudget = {};
+            state.csrProjects = [];
+            state.loginError = '';
+            state.signupError = '';
+            // Reset AI fields
+            state.aiTaxAdvice = '';
+            state.csrIdeas = [];
+            state.aiReportData = '';
+            renderApp();
+        }
+        
+        function handleSignup(event) {
+            event.preventDefault();
+            
+            if (mockUserDatabase[state.signupEmail]) {
+                state.signupError = 'An account with this email already exists.';
+                renderApp();
+                return;
+            }
+            
+            const newId = Object.keys(mockUserDatabase).length + 1;
+            const newUser = {
+                id: newId,
+                name: state.signupName,
+                email: state.signupEmail,
+                profileType: state.signupProfileType
+            };
+            
+            mockUserDatabase[newUser.email] = newUser;
+            mockPasswords[newUser.email] = state.signupPassword;
+            mockDonationDatabase[newId] = [];
+            if (newUser.profileType === 'Private Limited Company') {
+                mockCsrDatabase[newId] = { totalBudget: 0, spent: 0, remaining: 0, projects: [] };
+            }
+            
+            const signupPassword = state.signupPassword;
+            
+            state.signupName = '';
+            state.signupEmail = '';
+            state.signupPassword = '';
+            state.signupError = '';
+            
+            handleLogin(newUser.email, signupPassword); // Use the password from state
+        }
+
+        function navigate(page) {
+            state.currentPage = page;
+            renderApp();
+        }
+
+        // --- Donation Modal Handlers ---
+        function handleDonateClick(id, type) {
+            let data;
+            if (type === 'ngo') {
+                data = state.ngos.find(n => n.id == id);
+            } else {
+                data = state.campaigns.find(c => c.id == id);
+            }
+            
+            state.modalData = { ...data };
+            state.showModal = true;
+            state.donationAmount = '';
+            state.donationSuccess = false;
+            state.aiInsightMessage = '';
+            state.aiInsightLoading = false;
+            renderApp();
+        }
+        
+        function closeDonationModal() {
+            state.showModal = false;
+            state.modalData = null;
+            renderApp();
+        }
+        
+        function handleAmountChange(amount) {
+            state.donationAmount = Number(amount);
+            state.aiInsightMessage = '';
+            state.aiInsightLoading = false;
+            renderApp();
+            document.getElementById('donationAmountInput')?.focus();
+        }
+
+        function handleAnalyzeImpact() {
+            if (state.donationAmount <= 0) {
+                showCustomAlert("Please enter a valid amount to analyze.");
+                return;
+            }
+            state.aiInsightLoading = true;
+            state.aiInsightMessage = '';
+            renderApp();
+            getGeminiImpactSuggestion(state.modalData, state.donationAmount);
+        }
+
+        function confirmDonation() {
+            if (state.donationAmount <= 0) {
+                showCustomAlert("Please enter a valid donation amount.");
+                return;
+            }
+            
+            let finalNgoName;
+            if (state.modalData.ngoName) { // This is a campaign
+                finalNgoName = state.modalData.ngoName;
+            } else { // This is a direct NGO donation
+                finalNgoName = state.modalData.name;
+            }
+
+            const newDonation = {
+                id: `d${Math.random().toString(36).substr(2, 9)}`,
+                amount: state.donationAmount,
+                ngoName: finalNgoName,
+                date: new Date().toISOString().split('T')[0],
+                txHash: `0x${Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('')}`
+            };
+            
+            state.myDonations.unshift(newDonation);
+            
+            if (state.currentUser.profileType === 'Private Limited Company') {
+                // This is a "general" donation, not a CSR project, but we can still track it.
+                // For this demo, let's assume general donations *don't* come from the main CSR budget.
+                // Or, we could add a "General Donations" project.
+                // For simplicity, we'll just add it to myDonations but not csrBudget.
+            }
+            
+            state.donationSuccess = true;
+            renderApp();
+        }
+        
+        // --- Transaction Detail Modal Handlers ---
+        function closeTxDetailModal() {
+            state.showTxDetailModal = false;
+            state.txDetailData = null;
+            state.txDetailLoading = false;
+            state.txDetailTracking = [];
+            renderApp();
+        }
+
+        function handleViewDonation(donationId) {
+            const donation = state.myDonations.find(d => d.id === donationId);
+            if (!donation) return;
+
+            state.txDetailData = donation;
+            state.showTxDetailModal = true;
+            state.txDetailLoading = true;
+            state.txDetailTracking = [];
+            renderApp();
+
+            simulateTransactionTracking(donation);
+        }
+
+        function simulateTransactionTracking(donation) {
+            const mockLifecycle = [
+                { icon: 'send', title: 'Donation Sent', description: `Your donation of ${formatIndianCurrency(donation.amount)} was successfully sent.`, txHash: donation.txHash, status: 'Completed' },
+                { icon: 'lock', title: 'Funds Received by Smart Contract', description: 'Funds are locked in the main Trust Fundit vault contract, awaiting allocation.', txHash: '0x456...a7b8', status: 'Completed' },
+                { icon: 'package-check', title: 'Allocated to NGO Project', description: `Funds have been allocated to the "${donation.ngoName}" main project fund.`, txHash: '0x789...c1d2', status: 'Completed' },
+                { icon: 'clipboard-check', title: 'Milestone 1 Funded: "Food Prep"', description: `${formatIndianCurrency(donation.amount * 0.5)} was released after the NGO submitted proof of food preparation.`, txHash: '0xabc...f4e5', status: 'Completed' },
+                { icon: 'check-circle', title: 'Impact Verified: "Meals Served"', description: 'NGO has uploaded verified proof of meals being served, using the funds.', txHash: '', status: 'Completed' }
+            ];
+
+            if (donation.ngoName.includes('Robin Hood')) {
+                mockLifecycle.push({ icon: 'loader-2', title: 'MilC:\Users\visha\Downloads\project\trust-fundit-deploy\index.htmlestone 2: "Final Distribution"', description: 'Awaiting final proof of distribution from the NGO to release remaining funds.', txHash: '', status: 'In Progress' });
+            }
+
+            setTimeout(() => {
+                state.txDetailTracking = mockLifecycle;
+                state.txDetailLoading = false;
+                renderApp();
+            }, 1500);
+        }
+        
+        // --- *** NEW: CSR PROJECT HANDLERS *** ---
+        function openCreateProjectModal() {
+            state.showCreateProjectModal = true;
+            // Reset form fields
+            state.newProjectName = '';
+            state.newProjectNGO = state.ngos[0]?.id.toString() || '1';
+            state.newProjectBudget = 100000;
+            state.newProjectMilestone = '';
+            renderApp();
+        }
+        
+        function closeCreateProjectModal() {
+            state.showCreateProjectModal = false;
+            renderApp();
+        }
+        
+        function handleCreateProject(event) {
+            event.preventDefault();
+            
+            const allocated = state.csrProjects
+                .filter(p => p.status === 'In Progress')
+                .reduce((sum, p) => sum + p.budget, 0);
+            const availableBudget = state.csrBudget.totalBudget - state.csrBudget.spent - allocated;
+
+            if (state.newProjectBudget > availableBudget) {
+                showCustomAlert("Error: Budget exceeds remaining funds available to allocate.");
+                return;
+            }
+            if (!state.newProjectName || !state.newProjectMilestone) {
+                showCustomAlert("Error: Please fill in all fields.");
+                return;
+            }
+
+            const ngo = state.ngos.find(n => n.id == state.newProjectNGO);
+            const newProject = {
+                id: `p${Math.random().toString(36).substr(2, 9)}`,
+                name: state.newProjectName,
+                ngoName: ngo.name,
+                budget: state.newProjectBudget,
+                status: 'In Progress',
+                milestones: [
+                    { name: state.newProjectMilestone, status: 'In Progress', txHash: `0xnew...${Math.floor(Math.random()*100)}` },
+                    { name: 'Final Verification', status: 'Pending', txHash: null }
+                ]
+            };
+            
+            state.csrProjects.unshift(newProject);
+            
+            // Recalculate budget
+            const newAllocated = allocated + newProject.budget;
+            state.csrBudget.remaining = state.csrBudget.totalBudget - state.csrBudget.spent - newAllocated;
+            
+            closeCreateProjectModal();
+            renderApp(); // This will re-render CorporatePage with new budget
+        }
+        
+        function handleViewProjectDetail(projectId) {
+            const project = state.csrProjects.find(p => p.id === projectId);
+            if (!project) return;
+            state.projectDetailData = project;
+            state.showProjectDetailModal = true;
+            renderApp();
+        }
+        
+        function closeProjectDetailModal() {
+            state.showProjectDetailModal = false;
+            state.projectDetailData = null;
+            renderApp();
+        }
+        
+        function handleApproveMilestone(projectId, milestoneIndex) {
+            // This is the core demo logic
+            const project = state.csrProjects.find(p => p.id === projectId);
+            if (!project) return;
+            
+            const milestone = project.milestones[milestoneIndex];
+            if (!milestone || milestone.status === 'Completed') return;
+            
+            // 1. Update Milestone
+            milestone.status = 'Completed';
+            milestone.txHash = `0xapp...${Math.floor(Math.random()*1000)}`;
+
+            // 2. Check if this completes the project
+            const allMilestonesDone = project.milestones.every(m => m.status === 'Completed');
+            if (allMilestonesDone) {
+                project.status = 'Completed';
+                
+                // 3. Update the main budget
+                state.csrBudget.spent += project.budget;
+                // 'remaining' is recalculated automatically on render
+            }
+            
+            // 4. Update the detail modal if it's open
+            if (state.projectDetailData && state.projectDetailData.id === projectId) {
+                state.projectDetailData = { ...project };
+            }
+            
+            // 5. Re-render everything to show the change
+            renderApp();
+        }
+
+        // A simple replacement for alert()
+        function showCustomAlert(message) {
+            alert(message);
+        }
+
+        
+        // --- 5. GEMINI API FUNCTIONS ---
+
+        // ===================================================================
+        // !!!!!! IMPORTANT - PASTE YOUR API KEY HERE !!!!!!
+        // ===================================================================
+        const API_KEY = "AIzaSyA_j2WSQRAQ_YsgheuRR53LijwICkegLsM"; // <--- PASTE YOUR KEY
+        // ===================================================================
+
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${API_KEY}`;
+
+        // Generic API call function with retry logic
+        async function callGeminiWithRetry(payload, retries = 3, delay = 1000) {
+            
+            if (!API_KEY || API_KEY === "YOUR_API_KEY_GOES_HERE") {
+                return "Error: API key is not set. Please add your Gemini API key to the index.html file.";
+            }
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    console.error("API Error Details:", errorData);
+                    throw new Error(`API Error: ${errorData.error.message || response.statusText}`);
+                }
+                
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (text) {
+                    return text;
+                } else {
+                    console.warn("Invalid API response structure:", result);
+                    throw new Error("Invalid API response structure.");
+                }
+            } catch (error) {
+                if (retries > 0) {
+                    await new Promise(res => setTimeout(res, delay));
+                    return callGeminiWithRetry(payload, retries - 1, delay * 2);
+                } else {
+                    console.error("Gemini API call failed:", error);
+                    return `Error: Could not get AI response. ${error.message}`;
+                }
+            }
+        }
+        
+        // --- Gemini Handler for Donation Impact ---
+        async function getGeminiImpactSuggestion(ngo, amount) {
+            const systemPrompt = "You are a helpful and inspiring assistant for a charity platform. Be concise (1-2 sentences).";
+            const userPrompt = `What is the tangible, real-world impact of a ${formatIndianCurrency(amount)} donation to "${ngo.name}", whose mission is "${ngo.description}"?`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] }
+            };
+
+            const responseText = await callGeminiWithRetry(payload);
+            
+            state.aiInsightMessage = responseText;
+            state.aiInsightLoading = false;
+            renderApp();
+        }
+
+        // --- Gemini Handler for Tax Advice ---
+        async function handleGetTaxAdvice() {
+            state.aiTaxAdviceLoading = true;
+            state.aiTaxAdvice = '';
+            renderApp();
+
+            const profile = state.aiTaxProfileInput;
+            const income = state.aiTaxIncomeInput;
+            
+            const eightyGDonations = state.myDonations
+                .filter(d => state.ngos.find(n => n.name === d.ngoName)?.is80G)
+                .reduce((sum, d) => sum + d.amount, 0);
+            const otherDonations = state.myDonations
+                .filter(d => !state.ngos.find(n => n.name === d.ngoName)?.is80G)
+                .reduce((sum, d) => sum + d.amount, 0);
+
+            const systemPrompt = `
+                You are an expert AI Chartered Accountant from India. Your tone is professional, helpful, and clear.
+                A user is asking for tax advice related to their charitable donations.
+                Analyze their profile and donation summary.
+                Provide a high-level summary of relevant Indian income tax sections and how they apply.
+                Use Indian numbering formats (Lakhs, Crores) when mentioning numbers.
+                IMPORTANT: Do NOT give specific monetary calculations. Give general, educational advice about the *rules* and *sections* (like 80G, Section 135 for companies, etc.).
+                Format your response using simple markdown (bolding, bullet points).
+            `;
+            
+            const userPrompt = `
+                My Profile:
+                - Type: ${profile}
+                - Estimated Annual Income: ${formatIndianCurrency(income)}
+                My Donations This Year:
+                - Total to 80G-Certified NGOs: ${formatIndianCurrency(eightyGDonations)}
+                - Total to other NGOs: ${formatIndianCurrency(otherDonations)}
+                Please provide a brief analysis of my tax-saving opportunities based on this information.
+            `;
+
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] }
+            };
+            
+            const responseText = await callGeminiWithRetry(payload);
+            
+            const formattedResponse = responseText
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/• (.*?)(?=\n|$)/g, '<li class="ml-4">$1</li>')
+                .replace(/\n/g, '<br>');
+
+            state.aiTaxAdvice = formattedResponse;
+            state.aiTaxAdviceLoading = false;
+            renderApp();
+        }
+
+        // --- Gemini Handler for CSR Ideas ---
+        async function handleGetCSRIdeas() {
+            state.csrIdeasLoading = true;
+            state.csrIdeas = [];
+            renderApp();
+            
+            const systemPrompt = `
+                You are a creative CSR (Corporate Social Responsibility) strategist for an Indian company.
+                You will be given an industry, a budget, and a request for 3 creative project ideas.
+                You MUST respond ONLY with a valid JSON array of objects.
+                Each object must have two keys: "title" (string) and "description" (string).
+                Do not include any text before or after the JSON array.
+            `;
+            
+            const userPrompt = `
+                Industry: ${state.csrIndustryInput}
+                Budget: ${formatIndianCurrency(state.csrBudgetInput)}
+                Generate 3 creative CSR project ideas for the Indian context.
+            `;
+            
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: { responseMimeType: "application/json" }
+            };
+            
+            const responseText = await callGeminiWithRetry(payload);
+            
+            try {
+                const ideas = JSON.parse(responseText);
+                state.csrIdeas = ideas;
+            } catch (e) {
+                console.error("Failed to parse CSR ideas JSON:", e);
+                state.csrIdeas = [{ title: "AI Error", description: "Could not generate ideas. Please try again." }];
+            }
+            
+            state.csrIdeasLoading = false;
+            renderApp();
+        }
+
+        // --- *** NEW: Gemini Handler for AI Report *** ---
+        async function handleGetAIReport() {
+            state.aiReportLoading = true;
+            state.aiReportData = '';
+            renderApp();
+            
+            const completedProjects = state.csrProjects.filter(p => p.status === 'Completed');
+            const totalSpent = state.csrBudget.spent;
+
+            const systemPrompt = `
+                You are a professional corporate communications executive.
+                Your task is to write a concise, optimistic, and professional executive summary (1-2 paragraphs) for a company's annual CSR report.
+                Base your summary on the total amount spent and the list of completed projects provided. Use Indian numbering (Lakhs, Crores).
+                Format your response using simple markdown (bolding).
+            `;
+            
+            const userPrompt = `
+                Please write an annual CSR report summary based on the following data:
+                - Total Verified Spend: ${formatIndianCurrency(totalSpent)}
+                - Completed Projects:
+                ${completedProjects.map(p => `  - ${p.name} (with ${p.ngoName}), Budget: ${formatIndianCurrecy(p.budget)}`).join('\n')}
+            `;
+            
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] }
+            };
+
+            const responseText = await callGeminiWithRetry(payload);
+            
+            const formattedResponse = responseText
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br>');
+
+            state.aiReportData = formattedResponse;
+            state.aiReportLoading = false;
+            renderApp();
+        }
+
+        
+        // --- 6. INITIALIZATION ---
+        
+        // Expose functions to global scope
+        window.navigate = navigate;
+        window.handleLogin = handleLogin;
+        window.handleLoginSubmit = handleLoginSubmit;
+        window.handleLogout = handleLogout;
+        window.handleSignup = handleSignup;
+        window.handleDonateClick = handleDonateClick;
+        window.closeDonationModal = closeDonationModal;
+        window.handleAmountChange = handleAmountChange;
+        window.handleAnalyzeImpact = handleAnalyzeImpact;
+        window.confirmDonation = confirmDonation;
+        window.handleGetTaxAdvice = handleGetTaxAdvice;
+        window.handleGetCSRIdeas = handleGetCSRIdeas;
+        window.showCustomAlert = showCustomAlert;
+        window.handleViewDonation = handleViewDonation;
+        window.closeTxDetailModal = closeTxDetailModal;
+        // NEW CSR Functions
+        window.openCreateProjectModal = openCreateProjectModal;
+        window.closeCreateProjectModal = closeCreateProjectModal;
+        window.handleCreateProject = handleCreateProject;
+        window.handleViewProjectDetail = handleViewProjectDetail;
+        window.closeProjectDetailModal = closeProjectDetailModal;
+        window.handleApproveMilestone = handleApproveMilestone;
+        window.handleGetAIReport = handleGetAIReport;
+
+        // Add a check for the API key on load
+        if (!API_KEY || API_KEY === "YOUR_API_KEY_GOES_HERE") {
+             console.warn("Gemini API Key is missing. AI features will not work.");
+             // You could show a non-modal alert here
+             // showCustomAlert("WARNING: Gemini API Key is missing. AI features will be disabled.");
+        }
+
+        // Initial render
+        renderApp();
+        
+    </script>
+</body>
+</html>
+
